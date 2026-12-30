@@ -1,0 +1,54 @@
+{
+  "digital.pdf": {
+    "sourceType": "DIGITAL", "vendorName": "Northwind Paper Supply Ltd", "invoiceNumber": "NPS-2026-0417",
+    "invoiceDate": "2026-03-14", "dueDate": "2026-04-13", "currency": "GBP",
+    "lineItems": [
+      ["A4 copy paper, 80 gsm (box)", 12, 18.50, 222.00],
+      ["Kraft envelopes C5 (pack of 250)", 4, 21.75, 87.00],
+      ["Archive boxes, flat packed", 30, 2.40, 72.00],
+      ["Label rolls 50 x 25 mm", 16, 6.15, 98.40],
+      ["Next-day delivery", 1, 14.95, 14.95]
+    ],
+    "subtotal": 494.35, "tax": 98.87, "total": 593.22
+  },
+  "scanned.pdf": {
+    "sourceType": "SCANNED", "vendorName": "Harbour Street Electrical GmbH", "invoiceNumber": "RE-88213",
+    "invoiceDate": "2026-11-02", "dueDate": "2026-12-02", "currency": "EUR",
+    "lineItems": [
+      ["LED panel 60 x 60, 36 W", 24, 39.90, 957.60],
+      ["Cable NYM-J 3x1.5, 100 m", 3, 74.25, 222.75],
+      ["Installation, hours", 17.5, 62.00, 1085.00],
+      ["Disposal of old fittings", 1, 85.00, 85.00]
+    ],
+    "subtotal": 2350.35, "tax": 446.57, "total": 2796.92
+  },
+  "handwritten.jpg": {
+    "sourceType": "HANDWRITTEN", "vendorName": "Maple Lane Joinery", "invoiceNumber": "0382",
+    "invoiceDate": "2026-09-17", "dueDate": null, "currency": "AUD",
+    "lineItems": [
+      ["Oak shelf, fitted", 3, 145.00, 435.00],
+      ["Repair back door", 1, 87.50, 87.50],
+      ["Hinges (brass)", 6, 9.25, 55.50]
+    ],
+    "subtotal": 578.00, "tax": 57.80, "total": 635.80
+  },
+  "handwritten-cursive.jpg": {
+    "sourceType": "HANDWRITTEN", "vendorName": "Rosa Delgado Catering", "invoiceNumber": "1174",
+    "invoiceDate": "2026-08-05", "dueDate": null, "currency": "USD",
+    "lineItems": [
+      ["Lunch buffet, 40 guests", 40, 16.75, 670.00],
+      ["Waiting staff, hours", 9, 24.00, 216.00],
+      ["Glass hire", 120, 0.45, 54.00]
+    ],
+    "subtotal": 940.00, "tax": 65.80, "total": 1005.80
+  },
+  "handwritten-smudged.jpg": {
+    "sourceType": "HANDWRITTEN", "vendorName": "Pete's Garden Care", "invoiceNumber": null,
+    "invoiceDate": "2026-06-21", "dueDate": null, "currency": "AUD",
+    "lineItems": [
+      ["Hedge trimming", 2, 65.00, 130.00],
+      ["Lawn mowing", 4, 38.00, 152.00]
+    ],
+    "subtotal": 282.00, "tax": 28.20, "total": null
+  }
+}

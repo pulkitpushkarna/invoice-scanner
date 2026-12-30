@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "properties": {
+    "handwritten": {
+      "type": "boolean"
+    },
+    "vendorName": { "type": ["string", "null"] },
+    "vendorAddress": { "type": ["string", "null"] },
+    "vendorGstin": { "type": ["string", "null"] },
+    "customerName": { "type": ["string", "null"] },
+    "customerAddress": { "type": ["string", "null"] },
+    "customerGstin": { "type": ["string", "null"] },
+    "shippedToName": { "type": ["string", "null"] },
+    "shippedToAddress": { "type": ["string", "null"] },
+    "shippedToGstin": { "type": ["string", "null"] },
+    "invoiceNumber": { "type": ["string", "null"] },
+    "invoiceDateText": { "type": ["string", "null"] },
+    "invoiceDate": { "type": ["string", "null"] },
+    "dueDate": { "type": ["string", "null"] },
+    "currency": { "type": ["string", "null"] },
+    "lineItems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": { "type": ["string", "null"] },
+          "quantity": { "type": ["number", "null"] },
+          "rateInclTax": { "type": ["number", "null"] },
+          "rateBeforeTax": { "type": ["number", "null"] },
+          "discountPercent": { "type": ["number", "null"] },
+          "amount": { "type": ["number", "null"] }
+        },
+        "required": [
+          "description",
+          "quantity",
+          "rateInclTax",
+          "rateBeforeTax",
+          "discountPercent",
+          "amount"
+        ]
+      }
+    },
+    "otherCharges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "description",
+          "amount"
+        ]
+      }
+    },
+    "taxableAmount": { "type": ["number", "null"] },
+    "subtotal": { "type": ["number", "null"] },
+    "tax": { "type": ["number", "null"] },
+    "roundOff": { "type": ["number", "null"] },
+    "total": { "type": ["number", "null"] }
+  },
+  "required": [
+    "handwritten",
+    "vendorName",
+    "vendorAddress",
+    "vendorGstin",
+    "customerName",
+    "customerAddress",
+    "customerGstin",
+    "shippedToName",
+    "shippedToAddress",
+    "shippedToGstin",
+    "invoiceNumber",
+    "invoiceDateText",
+    "invoiceDate",
+    "dueDate",
+    "currency",
+    "lineItems",
+    "otherCharges",
+    "taxableAmount",
+    "subtotal",
+    "tax",
+    "roundOff",
+    "total"
+  ]
+}

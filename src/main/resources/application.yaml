@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: invoice-scanner
+  config:
+    # Local secrets, not committed. See .env.example.
+    import: optional:file:.env[.properties]
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27018/invoices?serverSelectionTimeoutMS=5000}
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+  servlet:
+    multipart:
+      max-file-size: ${INVOICE_MAX_FILE_SIZE:20MB}
+      max-request-size: ${INVOICE_MAX_FILE_SIZE:20MB}
+
+server:
+  # Traffic is not encrypted, so only this machine can reach the app by default.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+
+security:
+  client-id: ${INVOICE_CLIENT_ID:invoice-client}
+  # No default on purpose: the app does not start without a secret.
+  client-secret: ${INVOICE_CLIENT_SECRET:}
+  token-lifetime: ${INVOICE_TOKEN_LIFETIME:1h}
+  # Where the web app runs. Sign-in only ever returns to this address.
+  web-url: ${INVOICE_WEB_URL:http://localhost:5173}
+
+extraction:
+  # Which model reads the invoices: ollama (local, for development) or bedrock (Amazon Bedrock).
+  provider: ${INVOICE_MODEL_PROVIDER:ollama}
+
+ollama:
+  base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+  model: ${OLLAMA_MODEL:qwen3-vl:8b-instruct}
+  timeout: ${OLLAMA_TIMEOUT:5m}
+  context-length: ${OLLAMA_CONTEXT_LENGTH:32768}
+  max-output-tokens: ${OLLAMA_MAX_OUTPUT_TOKENS:8192}
+
+# AWS credentials are not set here: the AWS SDK finds them itself. See the README.
+bedrock:
+  region: ${BEDROCK_REGION:ap-south-1}
+  model: ${BEDROCK_MODEL:qwen.qwen3-vl-235b-a22b}
+  timeout: ${BEDROCK_TIMEOUT:3m}
+  max-output-tokens: ${BEDROCK_MAX_OUTPUT_TOKENS:8192}
+
+documents:
+  max-pages: ${INVOICE_MAX_PAGES:10}
+  # Longest side, in pixels, of the page images sent to the model.
+  max-image-edge: ${INVOICE_MAX_IMAGE_EDGE:1800}
