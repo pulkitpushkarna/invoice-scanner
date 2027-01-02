@@ -32,7 +32,7 @@ class DuplicateFinderTests {
 
 	private static InvoiceData invoice(String vendorName, String vendorGstin, LocalDate date) {
 		return new InvoiceData(vendorName, null, vendorGstin, null, null, null, "1", null, date, null, null, List.of(),
-				null, null, null, null);
+				null, null, null, null, null, null, null);
 	}
 
 }

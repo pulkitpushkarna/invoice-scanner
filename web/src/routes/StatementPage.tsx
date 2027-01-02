@@ -8,6 +8,7 @@ import type { BankTransaction } from '../api'
 import { DataTable, Fact, Notice, PageHeader, Pager, Status, errorText, features, formatDate, formatMoney } from '../ui'
 import { DeleteStatement } from './DeleteStatement'
 import { EnteredParty } from './EnteredParty'
+import { TallyExport } from './TallyExport'
 
 const route = getRouteApi('/app/admin/statements/$id')
 const helper = createColumnHelper<typeof features, BankTransaction>()
@@ -53,6 +54,7 @@ export function StatementPage() {
   const statement = useSuspenseQuery(statementQuery(id)).data
   const transactions = useQuery(transactionsQuery(id, page))
   const [deleting, setDeleting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const table = useTable({
     features,
     columns,
@@ -74,6 +76,9 @@ export function StatementPage() {
         <Link to="/statements" className="button">
           All statements
         </Link>
+        <button type="button" className="primary" onClick={() => setExporting(true)}>
+          Export to Tally
+        </button>
         <button type="button" className="danger" onClick={() => setDeleting(true)}>
           Delete
         </button>
@@ -130,6 +135,7 @@ export function StatementPage() {
         pages={transactions.data?.page.totalPages ?? 1}
         onPage={(next) => void navigate({ search: { page: next } })}
       />
+      {exporting && <TallyExport statement={statement} onClose={() => setExporting(false)} />}
       {deleting && (
         <DeleteStatement
           statement={statement}

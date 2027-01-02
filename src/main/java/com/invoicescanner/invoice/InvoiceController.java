@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.UUID;
 
 import com.invoicescanner.security.Caller;
+import jakarta.validation.Valid;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort.Direction;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -72,6 +75,25 @@ class InvoiceController {
 	@GetMapping("/{id}")
 	Invoice get(@AuthenticationPrincipal Caller caller, @PathVariable String id) {
 		return service.find(caller, id).orElseThrow(() -> notFound(id));
+	}
+
+	/** For values that the invoice does not show. Every user of the company may enter them. */
+	@PutMapping("/{id}/details")
+	Invoice enterDetails(@AuthenticationPrincipal Caller caller, @PathVariable String id,
+			@Valid @RequestBody InvoiceDetails details) {
+		Invoice invoice = service.find(caller, id).orElseThrow(() -> notFound(id));
+		if (invoice.data() == null) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "This invoice could not be read. Upload it again");
+		}
+		if (details.hasInvalidGstin()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This is not a valid GSTIN");
+		}
+		try {
+			return service.enter(invoice, details).orElseThrow(() -> notFound(id));
+		}
+		catch (InvoiceDetails.ReadFromInvoiceException ex) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
+		}
 	}
 
 	/** Only company admins get here, see the security configuration. */

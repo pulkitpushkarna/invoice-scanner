@@ -27,7 +27,7 @@ class InvoiceReviewerTests {
 	@Test
 	void reportsEveryMissingField() {
 		var empty = new InvoiceData(null, null, null, null, null, null, null, null, null, null, null, List.of(),
-				null, null, null, null);
+				null, null, null, null, null, null, null);
 		assertThat(reviewer.review(empty)).containsExactly("vendorName is missing", "customerName is missing", "invoiceNumber is missing",
 				"invoiceDate is missing", "currency is missing", "subtotal is missing", "total is missing",
 				"tax is missing", "lineItems is missing");
@@ -114,6 +114,26 @@ class InvoiceReviewerTests {
 		assertThat(reviewer.review(invoice(written, ITEMS, "24.50", "4.90", "29.40"))).hasSize(ambiguous ? 1 : 0);
 	}
 
+	@Test
+	void comparesThePartsOfTheTax() {
+		assertThat(reviewer.review(gst("18.00", "9.00", "9.00", null))).isEmpty();
+		assertThat(reviewer.review(gst("18.00", null, null, "18.00"))).isEmpty();
+		// Only the parts are printed.
+		assertThat(reviewer.review(gst(null, "9.00", "9.00", null))).isEmpty();
+		assertThat(reviewer.review(gst("18.00", null, null, "15.00")))
+			.containsExactly("cgst + sgst + igst does not equal tax");
+		assertThat(reviewer.review(gst("18.00", "10.00", "8.00", null))).containsExactly("cgst and sgst are not equal");
+		assertThat(reviewer.reviewGst(gst("18.00", null, null, null))).containsExactly("cgst, sgst or igst is missing");
+		assertThat(reviewer.reviewGst(gst("18.00", null, null, "18.00"))).isEmpty();
+		assertThat(reviewer.reviewGst(gst("0.00", null, null, null))).isEmpty();
+	}
+
+	private static InvoiceData gst(String tax, String cgst, String sgst, String igst) {
+		return new InvoiceData("Vendor", null, null, "Cash", null, null, "1", "1 May 2026", DATE, null, "INR",
+				TaxableAmounts.fill(List.of(item("Work", "1", "100.00", "100.00")), decimal("100.00"), null, null, null),
+				decimal("100.00"), decimal(tax), decimal(cgst), decimal(sgst), decimal(igst), null, decimal("118.00"));
+	}
+
 	private static InvoiceData invoice(String dateText, List<LineItem> items, String subtotal, String tax,
 			String total) {
 		return invoice("EUR", null, dateText, items, subtotal, tax, null, total);
@@ -123,7 +143,7 @@ class InvoiceReviewerTests {
 			String subtotal, String tax, String roundOff, String total) {
 		return new InvoiceData("Vendor", null, null, "Customer", null, gstin, "1", dateText, DATE, null, currency,
 				
-				TaxableAmounts.fill(items, decimal(subtotal), decimal(tax), decimal(roundOff), decimal(total)), decimal(subtotal), decimal(tax), decimal(roundOff),
+				TaxableAmounts.fill(items, decimal(subtotal), decimal(tax), decimal(roundOff), decimal(total)), decimal(subtotal), decimal(tax), null, null, null, decimal(roundOff),
 				decimal(total));
 	}
 

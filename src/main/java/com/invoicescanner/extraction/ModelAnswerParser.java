@@ -39,7 +39,8 @@ class ModelAnswerParser {
 			String shippedToAddress, String shippedToGstin, String invoiceNumber,
 			String invoiceDateText, String invoiceDate, String dueDate, String currency, List<Row> lineItems,
 			List<Charge> otherCharges,
-			BigDecimal taxableAmount, BigDecimal subtotal, BigDecimal tax, BigDecimal roundOff, BigDecimal total) {
+			BigDecimal taxableAmount, BigDecimal subtotal, BigDecimal cgst, BigDecimal sgst, BigDecimal igst,
+			BigDecimal tax, BigDecimal roundOff, BigDecimal total) {
 	}
 
 	private record Row(String description, BigDecimal quantity, BigDecimal rateInclTax, BigDecimal rateBeforeTax,
@@ -103,8 +104,9 @@ class ModelAnswerParser {
 		return new Extraction(new InvoiceData(text(answer.vendorName()), line(answer.vendorAddress()),
 				vendorGstin, customer.name(), customer.address(), customer.gstin(),
 				invoiceNumber(answer.invoiceNumber()), dateText, invoiceDate,
-				date(answer.dueDate()), currency, 
-				TaxableAmounts.fill(items, subtotal, tax, roundOff, total), subtotal, tax, roundOff, total), answer.handwritten(), customer.contradicts(shippedTo),
+				date(answer.dueDate()), currency,
+				TaxableAmounts.fill(items, subtotal, tax, roundOff, total), subtotal, tax, gst(answer.cgst()),
+				gst(answer.sgst()), gst(answer.igst()), roundOff, total), answer.handwritten(), customer.contradicts(shippedTo),
 				vendorGstinUncertain);
 	}
 
@@ -159,6 +161,12 @@ class ModelAnswerParser {
 		catch (IllegalArgumentException ex) {
 			return null;
 		}
+	}
+
+	/** Forms often print 0.00 for the GST that does not apply. */
+	private static BigDecimal gst(BigDecimal value) {
+		BigDecimal number = number(value);
+		return number == null || number.signum() == 0 ? null : number;
 	}
 
 	/** Rejects runaway digits, which no invoice contains and Decimal128 may not hold. */

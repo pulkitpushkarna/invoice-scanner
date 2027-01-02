@@ -7,6 +7,7 @@ import { INVOICE_STATUSES, PAGE_SIZE, countQuery, invoicesQuery } from '../api'
 import type { Invoice, InvoiceStatus } from '../api'
 import { FileIcon } from '../icons'
 import { DeleteInvoice, useIsAdmin } from './DeleteInvoice'
+import { InvoiceTally } from './InvoiceTally'
 import { UploadPanel } from './UploadPanel'
 import {
   DataTable,
@@ -64,6 +65,7 @@ export function InvoicesPage() {
   const invoices = useQuery(invoicesQuery(page, status))
   const isAdmin = useIsAdmin()
   const [deleting, setDeleting] = useState<Invoice | null>(null)
+  const [exporting, setExporting] = useState(false)
   const shownColumns = useMemo(
     () =>
       isAdmin
@@ -110,7 +112,13 @@ export function InvoicesPage() {
         eyebrow="Invoice scanning"
         title="Invoices"
         intro="Upload an invoice, then check the details that were read."
-      />
+      >
+        {isAdmin && (
+          <button type="button" onClick={() => setExporting(true)}>
+            Export to Tally
+          </button>
+        )}
+      </PageHeader>
       <nav className="metrics" aria-label="Filter by status">
         <Count label="All invoices" />
         {INVOICE_STATUSES.map((value) => (
@@ -131,6 +139,7 @@ export function InvoicesPage() {
           <Pager page={page} pages={table.getPageCount()} onPage={(next) => table.setPageIndex(next - 1)} />
         </>
       )}
+      {exporting && <InvoiceTally onClose={() => setExporting(false)} />}
       {deleting && (
         <DeleteInvoice invoice={deleting} onClose={() => setDeleting(null)} onDeleted={() => setDeleting(null)} />
       )}

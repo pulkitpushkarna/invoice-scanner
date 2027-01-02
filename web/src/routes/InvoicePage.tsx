@@ -7,6 +7,8 @@ import { useState } from 'react'
 import { invoiceQuery } from '../api'
 import type { LineItem } from '../api'
 import { DeleteInvoice, useIsAdmin } from './DeleteInvoice'
+import { EnterDetails, canEnterDetails } from './EnterDetails'
+import { InvoiceTally } from './InvoiceTally'
 import { DataTable, Fact, Notice, PageHeader, Status, features, formatDate, formatMoney } from '../ui'
 
 const route = getRouteApi('/app/invoices/$id')
@@ -29,6 +31,8 @@ export function InvoicePage() {
   const navigate = route.useNavigate()
   const isAdmin = useIsAdmin()
   const [deleting, setDeleting] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [entering, setEntering] = useState(false)
   const table = useTable({
     features,
     columns,
@@ -47,6 +51,16 @@ export function InvoicePage() {
         <Link to="/invoices" className="button">
           All invoices
         </Link>
+        {canEnterDetails(invoice) && (
+          <button type="button" onClick={() => setEntering(true)}>
+            Enter missing details
+          </button>
+        )}
+        {isAdmin && data && (
+          <button type="button" className="primary" onClick={() => setExporting(true)}>
+            Export to Tally
+          </button>
+        )}
         {isAdmin && (
           <button type="button" className="danger" onClick={() => setDeleting(true)}>
             Delete
@@ -71,17 +85,24 @@ export function InvoicePage() {
             <dl className="facts">
               <Fact label="Date" value={data.invoiceDate ? formatDate(data.invoiceDate) : data.invoiceDateText} />
               <Fact label="Party" value={data.customerName} />
-              <Fact label="Party GSTIN" value={data.customerGstin} />
+              <Fact label="Party GSTIN" value={data.customerGstin ?? '–'} />
               <Fact label="Party address" value={data.customerAddress} />
               <Fact label="Seller" value={data.vendorName} />
-              <Fact label="Seller GSTIN" value={data.vendorGstin} />
+              <Fact label="Seller GSTIN" value={data.vendorGstin ?? '–'} />
             </dl>
           </section>
           <section className="panel">
             <h2>Totals</h2>
             <dl className="totals">
               <Fact label="Taxable amount" value={formatMoney(data.subtotal, data.currency)} />
-              <Fact label="Tax" value={formatMoney(data.tax, data.currency)} />
+              {data.currency === 'INR' && (
+                <>
+                  <Fact label="CGST" value={formatMoney(data.cgst, data.currency)} />
+                  <Fact label="SGST" value={formatMoney(data.sgst, data.currency)} />
+                  <Fact label="IGST" value={formatMoney(data.igst, data.currency)} />
+                </>
+              )}
+              <Fact label="Total tax" value={formatMoney(data.tax, data.currency)} />
               {data.roundOff != null && <Fact label="Round-off" value={formatMoney(data.roundOff, data.currency)} />}
               <Fact label="Total" value={formatMoney(data.total, data.currency)} />
             </dl>
@@ -94,6 +115,8 @@ export function InvoicePage() {
           />
         </div>
       )}
+      {entering && <EnterDetails invoice={invoice} onClose={() => setEntering(false)} />}
+      {exporting && <InvoiceTally invoice={invoice} onClose={() => setExporting(false)} />}
       {deleting && (
         <DeleteInvoice
           invoice={invoice}
@@ -115,7 +138,8 @@ function plainWords(reason: string) {
           .replaceAll('customer', 'party')
           .replaceAll('vendor', 'seller')
           .replace(/([a-z])([A-Z])/g, (_, end: string, start: string) => `${end} ${start.toLowerCase()}`)
-          .replaceAll(' gstin', ' GSTIN'),
+          .replaceAll(' gstin', ' GSTIN')
+          .replace(/\b[csi]gst\b/g, (name) => name.toUpperCase()),
   )
   return text.charAt(0).toUpperCase() + text.slice(1)
 }

@@ -78,8 +78,10 @@ class SecurityConfiguration {
 		return http
 			.securityMatcher("/api/**")
 			.authorizeHttpRequests(requests -> requests
+				.requestMatchers("/api/invoices/tally/**").hasAuthority(CallerConverter.COMPANY_ADMIN)
 				.requestMatchers(HttpMethod.GET, "/api/invoices/**").hasAuthority("SCOPE_" + READ)
 				.requestMatchers(HttpMethod.POST, "/api/invoices/**").hasAuthority("SCOPE_" + WRITE)
+				.requestMatchers(HttpMethod.PUT, "/api/invoices/*/details").hasAuthority(CallerConverter.COMPANY_USER)
 				.requestMatchers(HttpMethod.DELETE, "/api/invoices/**").hasAuthority(CallerConverter.COMPANY_ADMIN)
 				// Statements show every payment of the company, so uploaders and scripts do not get them.
 				.requestMatchers("/api/statements/**").hasAuthority(CallerConverter.COMPANY_ADMIN)

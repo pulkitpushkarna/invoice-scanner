@@ -102,6 +102,10 @@ class StatementService {
 		return transactions.find(companyId, id, pageable);
 	}
 
+	List<BankTransaction> allTransactions(String companyId, String id) {
+		return transactions.findAll(companyId, id);
+	}
+
 	/** Null removes the name. Empty when the company's statement has no such transaction. */
 	Optional<BankTransaction> enterParty(String companyId, String id, String transactionId, String name) {
 		return transactions.enterParty(companyId, id, transactionId, name);

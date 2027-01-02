@@ -148,11 +148,16 @@ grant_type=client_credentials&scope=invoices:read invoices:write
 | `GET /api/users`, `POST /api/users` (JSON: `name`, `email`, `password`), `DELETE /api/users/{id}` | The company's users; admins only |
 | `GET /api/invoices/progress/{uploadId}` | The `stage` of an upload that is being handled: `PREPARING`, `READING` or `CHECKING`, otherwise null |
 | `GET /api/invoices/{id}` | One invoice |
+| `PUT /api/invoices/{id}/details` (JSON: `vendorGstin`, `customerGstin`, `cgst`, `sgst`, `igst`) | Enters values that the invoice does not show; null leaves one blank. For users, not for the script client |
 | `DELETE /api/invoices/{id}` | Deletes one of the company's invoices; admins only |
+| `GET /api/invoices/tally/gstins` | The GSTINs on the company's invoices, the most frequent first; admins only |
+| `GET /api/invoices/tally/check?kind=PURCHASES&gstin=...` | What an export to Tally would contain and leave out; admins only. `kind` is `PURCHASES` or `SALES`. Optional: `id`, `from`, `to`, `includeReview` |
+| `GET /api/invoices/tally?...&file=LEDGERS&account=...&cgst=...&sgst=...&igst=...&roundOff=...` | The file, with the parameters above, the names of the ledgers in Tally, and `file` and `format` as for statements |
 | `GET /api/invoices?status=NEEDS_REVIEW&page=0&size=20` | A page of invoices, newest first. `status` is optional. |
 | `POST /api/statements` (multipart field `file`) | Reads and stores one bank statement. This and the requests below are for admins only, not for the script client. |
 | `GET /api/statements`, `GET /api/statements/{id}`, `DELETE /api/statements/{id}` | The company's bank statements |
 | `GET /api/statements/{id}/transactions?page=0&size=50` | Its transactions, in the order of the statement |
+| `GET /api/statements/{id}/tally?file=LEDGERS&bankLedger=...&suspenseLedger=...&byName=true` | A file for TallyPrime; `file` is `LEDGERS` or `VOUCHERS`, `format` is `XML` (default), `XLSX` or `JSON`, `from` and `to` are optional |
 | `PUT /api/statements/{id}/transactions/{transactionId}/party` (JSON `{"name": "..."}`) | Enters a name where the bank printed none; an empty name removes it |
 
 `status` is one of:
@@ -166,6 +171,9 @@ grant_type=client_credentials&scope=invoices:read invoices:write
   An invoice that the company uploaded before is flagged as a possible duplicate: same number, same vendor (GSTIN, or
   name when a GSTIN is missing or misread) and same April to March financial year. It is still stored. Uploads with
   the machine client are not compared.
+  It is also flagged when tax is not split into CGST and SGST or IGST, or when these do not equal the tax.
+  GSTINs and GST amounts that the invoice does not show stay null. A person can enter them, and `enteredFields` then
+  names them. Values that were read cannot be changed.
 - `FAILED`: the model could not be reached or gave no usable answer. `error` says why. Upload the file again to retry.
 
 `sourceType` is `DIGITAL`, `SCANNED` or `HANDWRITTEN`. The model decides between the last two.
@@ -184,7 +192,7 @@ Errors use the standard problem format (`application/problem+json`) with an expl
 ## What it extracts
 
 In `data`: vendor and customer name, address and GSTIN, invoice number, invoice and due date, currency, line items,
-subtotal (the taxable amount), tax, round-off and total. The customer is the "Billed to" party.
+subtotal (the taxable amount), tax and its parts `cgst`, `sgst` and `igst`, round-off and total. The customer is the "Billed to" party.
 
 Each line item has description, quantity, unit price (rate), discount percent, the amount as printed, and
 `taxableAmount`. When the printed amount includes tax, the app works out `taxableAmount` as quantity x rate less
@@ -226,6 +234,38 @@ takes the text from its columns, so nothing is guessed and Ollama does not have 
   several statements is stored once, and stays until the last of them is deleted.
 - Of the account number, only the last four digits are stored as such. Descriptions are stored as printed, and can
   contain account numbers. The PAN, address and contact details in the statement are not stored, and neither is the file.
+
+### Export to Tally
+
+**Export to Tally** on the page of a statement gives two files for TallyPrime, as XML, Excel or JSON. Import the ledgers first
+(Alt+O > Masters, existing masters: ignore duplicates), then the transactions (Alt+O > Transactions).
+
+- XML works with every release, Excel with releases after 3.0.1, and JSON from 7.0. Older releases import XML only.
+- The Excel files have the worksheets and columns of Tally's own sample files: choose "Default Template" when importing.
+  Names can be corrected in Excel first, in both files. A voucher takes two or more rows, and only the first has a date.
+  Do not change the column names, not even the space at the end of `Ledger Amount `: Tally then imports nothing and says
+  that the file "did not match the Import settings".
+- Money out becomes a Payment voucher and money in a Receipt voucher. The bank's description and the cheque number go into
+  the narration. Transfers between own accounts are not recognised; change them to Contra in Tally.
+- The bank ledger must exist in Tally. Other ledgers are created in the group `Suspense A/c`, to be moved to the right group
+  there. A ledger that already has the same name in Tally is used as it is.
+- Names that differ only in case, spaces and punctuation get one ledger. Names that the bank cut short or abbreviated do not.
+- Tally adds every voucher again when a file is imported twice. For statements that overlap, choose the dates to export.
+- **The files follow Tally's documented format, but have not been tried in Tally itself.** Use a copy of the company first.
+
+**Invoices** are exported from the list of invoices, or one at a time from the page of an invoice.
+
+- The company's own GSTIN decides: as the buyer on the invoice it is a Purchase, as the seller a Sale. Purchases and sales
+  are exported separately, as they use other ledgers.
+- Tax goes to CGST, SGST and IGST with the amounts on the invoice, or those entered on its page. They are never calculated.
+- The form suggests the GSTIN with the name of the company, or else the one on most invoices.
+- The ledgers for purchases, sales, tax and round-off must exist in Tally, as their GST settings are made there. Only
+  ledgers for customers (`Sundry Debtors`) and suppliers (`Sundry Creditors`) are created.
+- The invoice number becomes the number of a sale and the reference of a purchase.
+- Left out, with the reason: invoices that need review unless chosen, amounts that do not add up, missing values, other
+  currencies and second uploads of the same invoice. Invoices read before CGST, SGST and IGST were extracted do not have
+  them: enter them, or delete and upload the invoice again.
+- Items, tax rates and HSN codes are not exported. **The entries are for the accounts, and not enough for a GST return.**
 
 On one real statement of 9 pages, the dates and amounts of all 235 transactions agreed with the bank's balances and
 totals.
@@ -285,6 +325,11 @@ On 39 real, printed GST invoices (33 phone photos and 6 PDFs, not included here)
 invoices were fully right. Photos took 15 s on average and PDFs 29 s. Three were flagged for review. Four were stored as
 `COMPLETED` with a small text difference: three in an address and one in an item name. The app was adjusted using these
 same invoices, so expect somewhat worse results on new ones.
+
+On 2 January 2027 the same 39 files were read again with the prompt that also asks for CGST, SGST and IGST. In all 39 the
+amounts add up to the tax, and the kind of GST agrees with the states in the GSTINs or, where it did not, with the photo:
+two invoices really print IGST for a sale within Delhi. Of the other values one got worse, a seller's GSTIN on a photo
+that is flagged for review, and one invoice number was found that was missing before.
 
 Other models, on the cursive and smudged samples: `qwen3-vl:8b` took 30 to 46 s and `qwen3-vl:32b` 86 s each. Both missed
 the subtotal on the smudged one, which `8b-instruct` read.

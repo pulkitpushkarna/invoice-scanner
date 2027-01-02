@@ -31,7 +31,7 @@ class InvoiceReviewer {
 			reasons.add("customerGstin is missing");
 		}
 		// An invoice without tax is fine when the subtotal is also the total.
-		if (data.tax() == null && (data.subtotal() == null || Amounts.differ(data.subtotal(), data.total()))) {
+		if (data.totalTax() == null && (data.subtotal() == null || Amounts.differ(data.subtotal(), data.total()))) {
 			reasons.add("tax is missing");
 		}
 		if (!"INR".equals(data.currency()) && isAmbiguous(data.invoiceDateText())) {
@@ -41,10 +41,26 @@ class InvoiceReviewer {
 			reasons.add("dueDate is before invoiceDate");
 		}
 		reviewLineItems(reasons, data);
-		if (Amounts.totalsConflict(data.subtotal(), data.tax(), data.roundOff(), data.total())) {
+		if (data.hasGst() && data.tax() != null && Amounts.differ(data.gst(), data.tax())) {
+			reasons.add("cgst + sgst + igst does not equal tax");
+		}
+		// The law sets them to the same rate.
+		if ((data.cgst() != null || data.sgst() != null) && Amounts.differ(data.cgst(), data.sgst())) {
+			reasons.add("cgst and sgst are not equal");
+		}
+		if (Amounts.totalsConflict(data.subtotal(), data.totalTax(), data.roundOff(), data.total())) {
 			reasons.add("subtotal + tax + round-off does not equal total");
 		}
 		return List.copyOf(reasons);
+	}
+
+	/**
+	 * Tells whether an Indian invoice has tax without saying which. Apart from the review above, as
+	 * reading the invoice again would not help when it is not printed.
+	 */
+	List<String> reviewGst(InvoiceData data) {
+		return "INR".equals(data.currency()) && data.tax() != null && data.tax().signum() > 0 && !data.hasGst()
+				? List.of("cgst, sgst or igst is missing") : List.of();
 	}
 
 	private void reviewLineItems(List<String> reasons, InvoiceData data) {

@@ -1,21 +1,30 @@
 package com.invoicescanner.account;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 import com.invoicescanner.StubOllama;
 import com.invoicescanner.TestcontainersConfiguration;
+import com.invoicescanner.invoice.Invoice;
+import com.invoicescanner.invoice.InvoiceData;
+import com.invoicescanner.invoice.InvoiceStatus;
+import com.invoicescanner.invoice.SourceType;
 import com.invoicescanner.security.AccessTokens;
 import com.invoicescanner.statement.StatementPdf;
 import com.jayway.jsonpath.JsonPath;
+import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +47,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -45,8 +56,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.xpath;
 
 /** Companies, their users, and what each of them may see. Signs in the way the web app does. */
 @SpringBootTest(properties = { "security.client-id=" + AccessTokens.CLIENT_ID, "security.web-url=http://localhost:5173" })
@@ -55,6 +68,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CompanyTests {
 
 	private static final StubOllama OLLAMA = new StubOllama();
+
+	private static final String GSTIN_ACME = "07AAAAA0000A1Z4";
+
+	private static final String GSTIN_SELLER = "07BBBBB1111B1ZP";
 
 	private static final String PASSWORD = UUID.randomUUID().toString();
 
@@ -370,6 +387,164 @@ class CompanyTests {
 			.andExpect(jsonPath("$.content[1].enteredParty").isEmpty());
 
 		enterParty(unnamed, acme, " ").andExpect(status().isOk()).andExpect(jsonPath("$.enteredParty").isEmpty());
+	}
+
+	@Test
+	void exportsAStatementForTally() throws Exception {
+		register("Acme", "admin@acme.test");
+		register("Globex", "admin@globex.test");
+		String acme = signIn("admin@acme.test");
+		String statement = statementId(uploadStatement(acme, new StatementPdf("01-06-2026", "30-06-2026").opening("100.00")
+			.row("10-06-2026", null, "10.00", null, "90.00", "TRF/ONE/TRF")
+			.row("20-06-2026", null, null, "5.00", "95.00", "TRF/TWO/TRF")
+			.totals("10.00", "5.00", "95.00")
+			.bytes()));
+
+		mvc.perform(tally(statement, acme, "VOUCHERS", "Axis CA"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Content-Disposition", containsString("tally-vouchers-1234-2026-06-01-to-2026-06-30.xml")))
+			.andExpect(xpath("count(//VOUCHER)").number(2.0))
+			.andExpect(xpath("//VOUCHER[1]/NARRATION").string("TRF/ONE/TRF"));
+		mvc.perform(tally(statement, acme, "VOUCHERS", "Axis CA").param("from", "2026-06-20"))
+			.andExpect(xpath("count(//VOUCHER)").number(1.0));
+		mvc.perform(tally(statement, acme, "LEDGERS", "Axis CA"))
+			.andExpect(xpath("//LEDGER[1]/NAME").string("ONE"))
+			.andExpect(xpath("count(//LEDGER)").number(2.0));
+
+		mvc.perform(tally(statement, acme, "VOUCHERS", "Axis CA").param("format", "JSON"))
+			.andExpect(header().string("Content-Disposition", containsString(".json")))
+			.andExpect(jsonPath("$.tallymessage", hasSize(2)));
+		mvc.perform(tally(statement, acme, "LEDGERS", "Axis CA").param("format", "XLSX"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Content-Disposition", containsString(".xlsx")));
+
+		mvc.perform(tally(statement, acme, "VOUCHERS", "Axis CA").param("to", "2026-06-01"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(tally(statement, acme, "VOUCHERS", " ")).andExpect(status().isBadRequest());
+		mvc.perform(tally(statement, acme, "VOUCHERS", "bank suspense")).andExpect(status().isBadRequest());
+		mvc.perform(tally(statement, signIn("admin@globex.test"), "VOUCHERS", "Axis CA"))
+			.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void exportsInvoicesForTally() throws Exception {
+		register("Acme", "admin@acme.test");
+		register("Globex", "admin@globex.test");
+		String acme = signIn("admin@acme.test");
+		add(acme, "uploader@acme.test");
+		String companyId = mongo.getCollection("companies").find(new Document("name", "Acme")).first()
+			.getObjectId("_id").toHexString();
+		InvoiceData data = new InvoiceData("Seller", null, "07BBBBB1111B1ZP", "Acme", null, "07AAAAA0000A1Z4", "P-1",
+				"1/8/2026", LocalDate.of(2026, 8, 1), null, "INR", List.of(), new BigDecimal("100.00"),
+				new BigDecimal("18.00"), new BigDecimal("9.00"), new BigDecimal("9.00"), null, null,
+				new BigDecimal("118.00"));
+		Invoice good = mongo.save(new Invoice(null, "good.pdf", 1, SourceType.DIGITAL, InvoiceStatus.COMPLETED, List.of(),
+				null, "test", data, Instant.now(), companyId, "Admin", List.of()));
+		Invoice failed = mongo.save(new Invoice(null, "failed.pdf", 1, null, InvoiceStatus.FAILED, List.of(), "Error",
+				"test", null, Instant.now(), companyId, "Admin", List.of()));
+
+		mvc.perform(invoiceTally("/check", acme))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.ready").value(1))
+			.andExpect(jsonPath("$.booked.cgst").value(9.0))
+			.andExpect(jsonPath("$.booked.total").value(118.0))
+			.andExpect(jsonPath("$.leftOut", hasSize(1)))
+			.andExpect(jsonPath("$.leftOut[0].id").value(failed.id()));
+		mvc.perform(invoiceTally("", acme).param("file", "VOUCHERS"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Content-Disposition", containsString("tally-purchases-vouchers-")))
+			.andExpect(xpath("//VOUCHER/REFERENCE").string("P-1"))
+			.andExpect(xpath("//VOUCHER/PARTYGSTIN").string("07BBBBB1111B1ZP"))
+			.andExpect(xpath("count(//LEDGERNAME)").number(4.0));
+		mvc.perform(invoiceTally("", acme).param("file", "LEDGERS").param("format", "JSON").param("id", good.id()))
+			.andExpect(jsonPath("$.tallymessage[0].parent").value("Sundry Creditors"));
+
+		mvc.perform(invoiceTally("", acme).param("file", "VOUCHERS").param("from", "2026-08-02"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(get("/api/invoices/tally/check").header("Authorization", acme)
+			.param("kind", "SALES")
+			.param("gstin", "07AAAAA0000A1ZX")).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/invoices/tally/check").header("Authorization", acme)).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/invoices/tally").header("Authorization", acme)
+			.param("kind", "PURCHASES")
+			.param("gstin", "07AAAAA0000A1Z4")
+			.param("file", "VOUCHERS")).andExpect(status().isBadRequest());
+		mvc.perform(invoiceTally("/check", signIn("admin@globex.test"))).andExpect(jsonPath("$.ready").value(0));
+		mvc.perform(invoiceTally("/check", signIn("uploader@acme.test"))).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void usersEnterWhatAnInvoiceDoesNotShow() throws Exception {
+		register("Acme", "admin@acme.test");
+		register("Globex", "admin@globex.test");
+		String acme = signIn("admin@acme.test");
+		add(acme, "uploader@acme.test");
+		String uploader = signIn("uploader@acme.test");
+		OLLAMA.answer("""
+				{"handwritten": false, "vendorName": "Seller", "vendorGstin": "SELLER", "customerName": "Acme",
+				 "customerGstin": null, "invoiceNumber": "1", "invoiceDateText": "1 May 2026", "invoiceDate": "2026-05-01",
+				 "currency": "INR", "lineItems": [{"description": "Work", "quantity": 1, "rateBeforeTax": 100, "amount": 100}],
+				 "subtotal": 100, "cgst": null, "sgst": 0, "igst": null, "tax": 18, "total": 118}"""
+			.replace("SELLER", GSTIN_SELLER));
+		int before = OLLAMA.requests();
+		String invoice = "/api/invoices/" + JsonPath.read(upload(uploader, "a.jpg")
+			.andExpect(jsonPath("$.reviewReasons", contains("customerGstin is missing", "cgst, sgst or igst is missing")))
+			.andExpect(jsonPath("$.data.sgst").isEmpty())
+			.andReturn().getResponse().getContentAsString(), "$.id");
+		assertThat(OLLAMA.requests()).isGreaterThan(before);
+
+		enterDetails(invoice, uploader, "{\"cgst\": 9, \"sgst\": 9.00}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.cgst").value(9))
+			.andExpect(jsonPath("$.data.vendorGstin").value(GSTIN_SELLER))
+			.andExpect(jsonPath("$.enteredFields", contains("cgst", "sgst")))
+			.andExpect(jsonPath("$.reviewReasons", contains("customerGstin is missing")));
+		// What was entered can be changed, and blank removes it.
+		enterDetails(invoice, acme, "{\"customerGstin\": \" " + GSTIN_ACME.toLowerCase() + " \", \"igst\": 18}")
+			.andExpect(jsonPath("$.status").value("COMPLETED"))
+			.andExpect(jsonPath("$.data.customerGstin").value(GSTIN_ACME))
+			.andExpect(jsonPath("$.data.cgst").isEmpty())
+			.andExpect(jsonPath("$.enteredFields", contains("customerGstin", "igst")));
+		mvc.perform(get("/api/invoices/tally/gstins").header("Authorization", acme))
+			.andExpect(jsonPath("$[*].gstin", containsInAnyOrder(GSTIN_ACME, GSTIN_SELLER)))
+			.andExpect(jsonPath("$[0].invoices").value(1));
+
+		// The printed value stays.
+		enterDetails(invoice, acme, "{\"vendorGstin\": \"" + GSTIN_ACME + "\"}").andExpect(status().isConflict());
+		enterDetails(invoice, acme, "{\"customerGstin\": \"07AAAAA\"}").andExpect(status().isBadRequest());
+		enterDetails(invoice, acme, "{\"igst\": -1}").andExpect(status().isBadRequest());
+		enterDetails(invoice, acme, "{\"igst\": 1.234}").andExpect(status().isBadRequest());
+		enterDetails(invoice, signIn("admin@globex.test"), "{}").andExpect(status().isNotFound());
+		mvc.perform(get(invoice).header("Authorization", acme)).andExpect(jsonPath("$.data.igst").value(18));
+
+		OLLAMA.answer("not json");
+		String failed = "/api/invoices/" + JsonPath
+			.read(upload(acme, "b.jpg").andReturn().getResponse().getContentAsString(), "$.invoiceId");
+		enterDetails(failed, acme, "{\"igst\": 1}").andExpect(status().isConflict());
+	}
+
+	private ResultActions enterDetails(String invoice, String token, String json) throws Exception {
+		return mvc.perform(put(invoice + "/details").header("Authorization", token)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
+	private static MockHttpServletRequestBuilder invoiceTally(String path, String token) {
+		return get("/api/invoices/tally" + path).header("Authorization", token)
+			.param("kind", "PURCHASES")
+			.param("gstin", "07AAAAA0000A1Z4")
+			.param("account", "Purchase")
+			.param("cgst", "CGST")
+			.param("sgst", "SGST")
+			.param("igst", "IGST")
+			.param("roundOff", "Round Off");
+	}
+
+	private static MockHttpServletRequestBuilder tally(String statement, String token, String file, String bankLedger) {
+		return get(statement + "/tally").header("Authorization", token)
+			.param("file", file)
+			.param("bankLedger", bankLedger)
+			.param("suspenseLedger", "Bank Suspense")
+			.param("byName", "true");
 	}
 
 	private ResultActions enterParty(String path, String token, String name) throws Exception {

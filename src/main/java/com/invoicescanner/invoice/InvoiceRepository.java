@@ -12,6 +12,8 @@ interface InvoiceRepository extends MongoRepository<Invoice, String> {
 
 	Optional<Invoice> findByIdAndCompanyId(String id, String companyId);
 
+	List<Invoice> findByCompanyIdOrderByCreatedAt(String companyId);
+
 	/** Returns how many were deleted. */
 	long deleteByIdAndCompanyId(String id, String companyId);
 

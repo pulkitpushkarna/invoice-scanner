@@ -1119,6 +1119,152 @@ dialog p {
 dialog .notice {
   margin-top: 14px;
 }
+dialog.tally {
+  width: min(33rem, 100% - 2rem);
+}
+.tally form {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+.tally .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.booked {
+  width: 100%;
+  border-collapse: collapse;
+}
+.booked caption {
+  margin-bottom: 4px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: left;
+}
+.booked th,
+.booked td {
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+}
+.booked thead th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.booked tbody th {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.booked tbody td:nth-child(2) {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.booked th:nth-child(2),
+.booked td:nth-child(2) {
+  padding-right: 14px;
+  text-align: right;
+  white-space: nowrap;
+}
+.booked .control {
+  height: 38px;
+  min-width: 0;
+  padding: 0 9px;
+}
+.booked input {
+  width: 100%;
+}
+.booked tbody tr:last-child > * {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.tally .three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 12px;
+}
+.tally .three > *,
+.tally .three .control {
+  min-width: 0;
+}
+.tally .control:has(input:disabled) {
+  background: var(--line-soft);
+}
+.tally fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tally legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.tally fieldset label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.tally fieldset input {
+  margin-top: 4px;
+  accent-color: var(--indigo);
+}
+.tally small {
+  display: block;
+  color: var(--muted);
+}
+.tally .formats {
+  gap: 7px;
+}
+.formats div {
+  display: flex;
+  gap: 22px;
+}
+.steps-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 0 0 20px;
+  border-top: 1px solid var(--line-soft);
+}
+.steps-list small {
+  margin-top: 5px;
+}
+.tally details {
+  font-size: 13.5px;
+}
+.tally summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.tally details p {
+  margin: 8px 0 12px;
+}
+.left-out {
+  display: grid;
+  gap: 8px;
+  max-height: 14rem;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.tally .notice + details {
+  margin-top: 10px;
+}
+.tally .actions {
+  margin-top: 0;
+}
 dialog::backdrop {
   background: rgb(11 18 32 / 0.48);
 }

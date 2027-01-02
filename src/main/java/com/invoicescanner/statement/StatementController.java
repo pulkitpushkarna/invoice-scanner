@@ -1,9 +1,15 @@
 package com.invoicescanner.statement;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
 
 import com.invoicescanner.security.Caller;
+import com.invoicescanner.tally.TallyFile;
+import com.invoicescanner.tally.TallyFormat;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.data.domain.PageRequest;
@@ -22,6 +28,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -73,6 +80,39 @@ class StatementController {
 		}
 		return new PagedModel<>(service.transactions(companyId, id,
 				PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())));
+	}
+
+	/**
+	 * A file for TallyPrime. The ledgers have to be imported before the vouchers.
+	 * @param byName whether each name gets its own ledger, or everything goes to the suspense ledger
+	 * @param from the first day to export, and {@code to} the last; the whole statement without them
+	 */
+	@GetMapping("/{id}/tally")
+	ResponseEntity<byte[]> tally(@AuthenticationPrincipal Caller caller, @PathVariable String id,
+			@RequestParam TallyFile file,
+			@RequestParam(defaultValue = "XML") TallyFormat format,
+			@RequestParam @NotBlank @Size(max = 200) String bankLedger,
+			@RequestParam @NotBlank @Size(max = 200) String suspenseLedger, @RequestParam boolean byName,
+			@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to) {
+		String companyId = caller.user().companyId();
+		BankStatement statement = service.find(companyId, id).orElseThrow(() -> notFound(id));
+		if (bankLedger.strip().equalsIgnoreCase(suspenseLedger.strip())) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"The bank ledger and the ledger for unknown names must be different");
+		}
+		List<BankTransaction> all = service.allTransactions(companyId, id);
+		List<BankTransaction> chosen = all.stream()
+			.filter(transaction -> from == null || !transaction.date().isBefore(from))
+			.filter(transaction -> to == null || !transaction.date().isAfter(to))
+			.toList();
+		if (chosen.isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "There are no transactions between these dates");
+		}
+		TallyExport export = new TallyExport(bankLedger.strip(), suspenseLedger.strip(), byName, all);
+		String name = "tally-" + file.name().toLowerCase(Locale.ROOT) + "-" + statement.accountEnding() + "-"
+				+ (from == null ? statement.from() : from) + "-to-" + (to == null ? statement.to() : to);
+		return format.download(name,
+				file == TallyFile.LEDGERS ? export.ledgers(chosen, format) : export.vouchers(chosen, format));
 	}
 
 	/** Only for a transaction without a printed name. An empty name removes the one entered before. */

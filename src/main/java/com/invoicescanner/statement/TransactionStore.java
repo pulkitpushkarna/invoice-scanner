@@ -73,6 +73,10 @@ class TransactionStore implements ApplicationRunner {
 		return new PageImpl<>(mongo.find(query.with(pageable).with(ORDER), BankTransaction.class), pageable, total);
 	}
 
+	List<BankTransaction> findAll(String companyId, String statementId) {
+		return mongo.find(inStatement(companyId, statementId).with(ORDER), BankTransaction.class);
+	}
+
 	/**
 	 * Sets the name of a transaction for which the bank printed none, or removes it when it is null.
 	 * Any other transaction is returned unchanged.

@@ -49,7 +49,8 @@ class DuplicateFinder {
 		return !name.isEmpty() && name.equals(plain(second.vendorName()));
 	}
 
-	private static String plain(String name) {
+	/** Only the letters and digits, in lower case. */
+	static String plain(String name) {
 		return name == null ? "" : name.replaceAll("[^\\p{L}\\p{M}\\p{N}]", "").toLowerCase(Locale.ROOT);
 	}
 

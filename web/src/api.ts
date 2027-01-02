@@ -27,6 +27,8 @@ export interface LineItem {
   taxableAmount: number | null
 }
 
+export type EnteredField = 'vendorGstin' | 'customerGstin' | 'cgst' | 'sgst' | 'igst'
+
 export interface Invoice {
   id: string
   fileName: string | null
@@ -35,6 +37,8 @@ export interface Invoice {
   error: string | null
   createdAt: string
   uploadedBy: string | null
+  /** The values in data that a person entered because the invoice did not show them. */
+  enteredFields: EnteredField[]
   data: {
     vendorName: string | null
     vendorGstin: string | null
@@ -48,6 +52,9 @@ export interface Invoice {
     lineItems: LineItem[]
     subtotal: number | null
     tax: number | null
+    cgst: number | null
+    sgst: number | null
+    igst: number | null
     roundOff: number | null
     total: number | null
   } | null
@@ -71,7 +78,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}, anonymous = false): Promise<T> {
+async function send(path: string, init: RequestInit = {}, anonymous = false): Promise<Response> {
   const headers = new Headers(init.headers)
   if (!anonymous) {
     headers.set(
@@ -91,6 +98,11 @@ async function request<T>(path: string, init: RequestInit = {}, anonymous = fals
       problem?.invoiceId,
     )
   }
+  return response
+}
+
+async function request<T>(path: string, init: RequestInit = {}, anonymous = false): Promise<T> {
+  const response = await send(path, init, anonymous)
   return response.status === 204 ? (undefined as T) : response.json()
 }
 
@@ -188,6 +200,112 @@ export const enterParty = ({ statementId, transactionId, name }: PartyEntry) =>
     `/api/statements/${encodeURIComponent(statementId)}/transactions/${encodeURIComponent(transactionId)}/party`,
     { ...json({ name }), method: 'PUT' },
   )
+
+export interface InvoiceDetails {
+  vendorGstin: string | null
+  customerGstin: string | null
+  cgst: number | null
+  sgst: number | null
+  igst: number | null
+}
+
+/** Null leaves a value blank. Values that were read from the invoice stay as they are. */
+export const enterDetails = ({ id, details }: { id: string; details: InvoiceDetails }) =>
+  request<Invoice>(`/api/invoices/${encodeURIComponent(id)}/details`, { ...json(details), method: 'PUT' })
+
+export type TallyFormat = 'XLSX' | 'XML' | 'JSON'
+
+export interface TallyOptions {
+  format: TallyFormat
+  bankLedger: string
+  suspenseLedger: string
+  /** False to put everything in the suspense ledger. */
+  byName: boolean
+  from: string
+  to: string
+}
+
+export type TallyFile = 'LEDGERS' | 'VOUCHERS'
+
+/** Saves a file to import into TallyPrime. */
+export async function downloadTally({ id, file, options }: { id: string; file: TallyFile; options: TallyOptions }) {
+  const query = new URLSearchParams({ ...options, byName: String(options.byName), file })
+  const fallback = `tally-${file.toLowerCase()}.${options.format.toLowerCase()}`
+  await download(`/api/statements/${encodeURIComponent(id)}/tally?${query}`, fallback)
+}
+
+async function download(path: string, fallbackName: string) {
+  const response = await send(path)
+  const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name ?? fallbackName
+  link.click()
+  // The browser may still be reading it.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+export type InvoiceTallyKind = 'PURCHASES' | 'SALES'
+
+export interface InvoiceTallySelection {
+  kind: InvoiceTallyKind
+  /** The company's own. */
+  gstin: string
+  /** For one invoice; the other fields are for several. */
+  id?: string
+  from?: string
+  to?: string
+  includeReview?: boolean
+}
+
+export interface InvoiceTallyCheck {
+  ready: number
+  /** How many are sales when purchases were asked for, or the reverse. */
+  otherKind: number
+  /** What goes to each ledger, all invoices together. */
+  booked: Record<'account' | 'cgst' | 'sgst' | 'igst' | 'roundOff' | 'total', number>
+  leftOut: { id: string; invoiceNumber: string | null; fileName: string | null; reason: string }[]
+}
+
+const selectionParams = (selection: InvoiceTallySelection) =>
+  Object.fromEntries(Object.entries(selection).map(([name, value]) => [name, String(value)]))
+
+export interface GstinOnInvoices {
+  gstin: string
+  name: string | null
+  invoices: number
+}
+
+/** The most frequent first. */
+export const gstinsQuery = queryOptions({
+  queryKey: ['invoices', 'gstins'],
+  queryFn: () => request<GstinOnInvoices[]>('/api/invoices/tally/gstins'),
+})
+
+export const invoiceTallyQuery = (selection: InvoiceTallySelection) =>
+  queryOptions({
+    queryKey: ['invoices', 'tally', selection],
+    queryFn: () =>
+      request<InvoiceTallyCheck>(`/api/invoices/tally/check?${new URLSearchParams(selectionParams(selection))}`),
+    retry: false,
+  })
+
+/** Saves a file to import into TallyPrime. */
+export async function downloadInvoiceTally({
+  selection,
+  ledgers,
+  file,
+  format,
+}: {
+  selection: InvoiceTallySelection
+  ledgers: Record<string, string>
+  file: TallyFile
+  format: TallyFormat
+}) {
+  const query = new URLSearchParams({ ...selectionParams(selection), ...ledgers, file, format })
+  await download(`/api/invoices/tally?${query}`, `tally-${file.toLowerCase()}.${format.toLowerCase()}`)
+}
 
 export type ScanStage = 'PREPARING' | 'READING' | 'CHECKING'
 

@@ -60,6 +60,9 @@
     },
     "taxableAmount": { "type": ["number", "null"] },
     "subtotal": { "type": ["number", "null"] },
+    "cgst": { "type": ["number", "null"] },
+    "sgst": { "type": ["number", "null"] },
+    "igst": { "type": ["number", "null"] },
     "tax": { "type": ["number", "null"] },
     "roundOff": { "type": ["number", "null"] },
     "total": { "type": ["number", "null"] }
@@ -84,6 +87,9 @@
     "otherCharges",
     "taxableAmount",
     "subtotal",
+    "cgst",
+    "sgst",
+    "igst",
     "tax",
     "roundOff",
     "total"
